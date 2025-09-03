@@ -1,4 +1,4 @@
-    'use client';
+'use client';
 
     import { useState } from 'react';
 
@@ -8,7 +8,12 @@
       description: string;
       venue_name: string;
       image_url: string;
-      // other fields
+      location: { lat: number; lng: number };
+      social_media_url: string;
+      trend_score: number;
+      vibe_tags: string[];
+      video_url?: string;
+      timestamp: string;
     }
 
     interface Props {
@@ -30,4 +35,3 @@
         </div>
       );
     }
-  
