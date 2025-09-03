@@ -1,16 +1,15 @@
-    @tailwind base;
-    @tailwind components;
-    @tailwind utilities;
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
-    @layer base {
-      body {
-        @apply bg-surface text-gray-900;
-      }
-    }
+@layer base {
+  body {
+    @apply bg-surface text-gray-900;
+  }
+}
 
-    @layer components {
-      .container {
-        @apply max-w-screen-xl mx-auto px-4;
-      }
-    }
-  
+@layer components {
+  .container {
+    @apply max-w-screen-xl mx-auto px-4;
+  }
+}

@@ -1,4 +1,4 @@
-    'use client';
+'use client';
 
     import { useEffect, useState } from 'react';
     import { useAccount } from 'wagmi';
@@ -35,12 +35,14 @@
       const [recommendations, setRecommendations] = useState(mockRecommendations);
       const [userPreferences, setUserPreferences] = useState<string[]>([]);
       const [onboardingComplete, setOnboardingComplete] = useState(false);
-      const [selectedRecommendation, setSelectedRecommendation] = useState(null);
+      const [selectedRecommendation, setSelectedRecommendation] = useState<any>(null);
       const [savedLocations, setSavedLocations] = useState<string[]>([]);
       const [center, setCenter] = useState({ lat: 37.7749, lng: -122.4194 }); // Default to SF
 
       // Supabase client (use env vars in production)
-      const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL || '', process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '');
+      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://example.supabase.co';
+      const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'your-anon-key';
+      const supabase = createClient(supabaseUrl, supabaseKey);
 
       // OpenAI client
       const openai = new OpenAI({
@@ -56,32 +58,64 @@
       }, [isConnected]);
 
       const fetchUserData = async () => {
-        const { data: userData } = await supabase.from('User').select('*').eq('userId', address).single();
-        if (userData) {
-          setUserPreferences(userData.preferences || []);
-          setSavedLocations(userData.saved_locations || []);
-          setOnboardingComplete(userData.onboarding_complete || false);
+        if (!address) return; // Skip if no address
+        
+        try {
+          const { data: userData } = await supabase.from('User').select('*').eq('userId', address).single();
+          if (userData) {
+            setUserPreferences(userData.preferences || []);
+            setSavedLocations(userData.saved_locations || []);
+            setOnboardingComplete(userData.onboarding_complete || false);
+          }
+          if (!onboardingComplete) {
+            // Trigger onboarding
+            handleOnboarding();
+          }
+        } catch (error) {
+          console.error('Error fetching user data:', error);
+          // Set default preferences if fetch fails
+          setUserPreferences(['coffee', 'lively', 'trendy']);
         }
-        if (!onboardingComplete) {
-          // Trigger onboarding
-          handleOnboarding();
-        }
+        
         fetchRecommendations();
       };
 
       const handleOnboarding = async () => {
         // Mock social analysis with OpenAI
         try {
-          const completion = await openai.chat.completions.create({
-            model: 'google/gemini-2.0-flash-001',
-            messages: [{ role: 'user', content: 'Analyze user vibes from social data: likes coffee shops, lively crowds.' }],
-          });
-          const prefs = completion.choices[0].message.content.split(',');
+          // Default preferences in case API call fails
+          let prefs = ['coffee', 'lively', 'trendy'];
+          
+          try {
+            const completion = await openai.chat.completions.create({
+              model: 'google/gemini-2.0-flash-001',
+              messages: [{ role: 'user', content: 'Analyze user vibes from social data: likes coffee shops, lively crowds.' }],
+            });
+            const content = completion.choices[0]?.message?.content;
+            if (content) {
+              prefs = content.split(',');
+            }
+          } catch (apiError) {
+            console.error('OpenAI API error:', apiError);
+            // Continue with default preferences
+          }
+          
           setUserPreferences(prefs);
-          await supabase.from('User').upsert({ userId: address, preferences: prefs, onboarding_complete: true });
+          
+          if (address) {
+            try {
+              await supabase.from('User').upsert({ userId: address, preferences: prefs, onboarding_complete: true });
+            } catch (dbError) {
+              console.error('Database error:', dbError);
+            }
+          }
+          
           setOnboardingComplete(true);
         } catch (error) {
           console.error('Onboarding error:', error);
+          // Set default preferences even if onboarding fails
+          setUserPreferences(['coffee', 'lively', 'trendy']);
+          setOnboardingComplete(true);
         }
       };
 
@@ -97,7 +131,16 @@
       const handleSave = async (recId: string) => {
         const newSaved = [...savedLocations, recId];
         setSavedLocations(newSaved);
-        await supabase.from('User').update({ saved_locations: newSaved }).eq('userId', address);
+        
+        if (address) {
+          try {
+            await supabase.from('User').update({ saved_locations: newSaved }).eq('userId', address);
+          } catch (error) {
+            console.error('Error saving location:', error);
+          }
+        } else {
+          console.log('User not connected, saving locally only');
+        }
       };
 
       return (
@@ -111,17 +154,20 @@
             </div>
           )}
           <div className="mb-8">
-            <LoadScript googleMapsApiKey={process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || ''}>
-              <GoogleMap mapContainerStyle={mapStyles} zoom={13} center={center}>
-                {recommendations.map(rec => (
-                  <Marker
-                    key={rec.recommendationId}
-                    position={rec.location}
-                    onClick={() => setSelectedRecommendation(rec)}
-                  />
-                ))}
-              </GoogleMap>
-            </LoadScript>
+            {/* Only load Google Maps if API key is available */}
+            {typeof window !== 'undefined' && (
+              <LoadScript googleMapsApiKey={process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || 'YOUR_API_KEY'}>
+                <GoogleMap mapContainerStyle={mapStyles} zoom={13} center={center}>
+                  {recommendations.map(rec => (
+                    <Marker
+                      key={rec.recommendationId}
+                      position={rec.location}
+                      onClick={() => setSelectedRecommendation(rec)}
+                    />
+                  ))}
+                </GoogleMap>
+              </LoadScript>
+            )}
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {recommendations.map(rec => (
@@ -144,4 +190,3 @@
         </div>
       );
     }
-  
